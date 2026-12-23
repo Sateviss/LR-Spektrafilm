@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: mac, other: win, runner: macos-15 }
+          - { system: win, other: mac, runner: windows-2025 }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # The engine is not built here: its binaries for both systems are in the repository.
+      - name: Build the image helper
+        run: |
+          rm -rf spektrafilm.lrplugin/bin
+          helper/build.sh
+
+      - name: Test the image helper
+        run: python3 tests/test_helper.py
+
+      # These run the real engine, and need the Mac's own image tools.
+      - name: Test the plug-in
+        if: matrix.system == 'mac'
+        run: |
+          brew install --quiet luajit
+          luajit tests/test_plugin.lua
+
+      # Zipped here, because artifacts lose the programs' permission to run.
+      - name: Package
+        run: |
+          rm -rf spektrafilm.lrplugin/{bin,engine}/${{ matrix.other }}
+          cp LICENSE README.md spektrafilm.lrplugin/
+          if [ ${{ matrix.system }} = mac ]; then
+            zip -qr spektrafilm-mac.zip spektrafilm.lrplugin
+          else
+            7z a -bso0 spektrafilm-win.zip spektrafilm.lrplugin
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: spektrafilm-${{ matrix.system }}.zip
+          archive: false
+          if-no-files-found: error

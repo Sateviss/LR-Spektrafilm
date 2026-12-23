@@ -1,0 +1,119 @@
+# spektrafilm for Lightroom Classic
+
+A Lightroom Classic plug-in that develops photos on simulated film. Film modeling powered by
+[spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato, running on
+[spektrafilm-rs](https://github.com/turbasvin/spektrafilm-rs), its Rust port by turbasvin.
+
+Runs on Apple silicon Macs and 64-bit Windows. The cloud-based Lightroom app has no plug-in support.
+
+## Install
+
+1. Download the plug-in for your system from the latest [build](https://github.com/Sateviss/LR-Spektrafilm/actions)
+   (GitHub asks you to sign in), or this whole repository, which works on both. Keep the `spektrafilm.lrplugin`
+   folder somewhere permanent.
+2. In Lightroom Classic: **File > Plug-in Manager > Add**, and choose that folder.
+
+The programs in it are not signed. If macOS blocks them, clear the download mark from the folder:
+
+```bash
+xattr -dr com.apple.quarantine /path/to/spektrafilm.lrplugin
+```
+
+After updating the plug-in, restart Lightroom. *Reload Plug-in* can miss newly added files and then reports
+"Could not load toolkit script".
+
+## Use
+
+**Film Simulation...** is under **Library > Plug-in Extras**, and under **File > Plug-in Extras** in every
+module. Choose a film and paper, adjust with the live preview, and press Render. Each result is a 16-bit TIFF
+saved beside the original and stacked on it. Number fields take a decimal point or comma. *Repeat Last Film
+Simulation* does the same without the dialog.
+
+**To look closer**, use the *Zoom* slider or the *100%* button, then drag the photo with the mouse. It is drawn
+coarsely while it moves and sharply when you let go. The two sliders beside the zoom move it too. Zooming in first
+develops the photo at full size, which takes a few seconds; *Fit* goes back to the quick preview.
+
+**When exporting**, add *Film Simulation (spektrafilm)* under **Post-Process Actions** in the Export dialog. It is
+saved with export presets and writes JPEG, TIFF or PNG.
+
+### Source: raw file or Lightroom edit
+
+| | Original raw file (default) | Lightroom edit |
+|---|---|---|
+| Film response | Most accurate: real scene light | On top of Adobe's tone curve |
+| Carried over | Crop and rotation | Every edit, mask and correction |
+| White balance | As shot | As edited |
+| Works with | Raw and DNG | Anything |
+
+Photos that are not raw always use the Lightroom edit.
+
+### Controls
+
+| Tab | |
+|---|---|
+| Film | Stock, print paper, film size, source, metering, exposure, lens softness, contrast, developing time |
+| Print | Brightness, colour filters, contrast overall, by layer and by colour, developer exhaustion, developing time |
+| Paper | Preflash, viewing glare |
+| Texture | Grain, halation, scatter, highlight boost |
+| Colour | Colour couplers, spectral and gamut methods |
+| Lens filter, Print filter | Diffusion filters on the camera and the enlarger |
+| Scan | Softness, sharpening, white and black points, output colour space, precision |
+
+Hover over a name for an explanation. All start at the engine's own defaults, and are greyed out when they have no
+effect. To add or change one, edit `Parameters.lua`.
+
+Left out because this version of the engine ignores them: enlarger lens blur, dye cloud blur, grain micro-structure,
+spectral blur and the Hanatos adaptation surface. Per-channel values of the film's own physics (grain density and
+uniformity, scatter and halation radii, coupler matrix) and the print lamp are not offered either.
+
+### Good to know
+
+- Exposing a **negative** differently changes tone and colour more than brightness, since the print is
+  exposed to compensate. Use *Print brightness* for that. **Slide** film is scanned directly and does change.
+- Vision3 "T" stocks are balanced for tungsten light, so daylight looks blue on them.
+- *Reference* precision calculates on the CPU in double precision. It took about five times as long as *Fast* on
+  a 24 MP photo and used over 7 GB of memory.
+
+### Limits
+
+- With the raw file as source, lens corrections and Transform are not applied, so a crop made on top of them can
+  sit slightly differently. Export sharpening and watermarks are not applied either.
+- No HDR output, JPEG file size limit, or JPEG XL, AVIF, PSD and DNG export.
+- Raw formats are those the engine's decoder supports. If one fails, use the Lightroom edit.
+
+## Contents
+
+| | |
+|---|---|
+| `spektrafilm.lrplugin/*.lua` | The plug-in |
+| `spektrafilm.lrplugin/engine/` | spektrafilm-rs v0.1.2, Mac and Windows builds, with shared film data |
+| `spektrafilm.lrplugin/bin/` | Built image helper |
+| `helper/` | The helper's C++ source, no dependencies |
+| `tests/` | Tests |
+
+The helper covers what the engine leaves out: it turns Lightroom's gamma-encoded renders into linear light, applies
+crop, rotation and size, and adds the colour profile and metadata. It also draws the zoomed preview, and follows the
+mouse while the photo is dragged, because Lightroom only tells a plug-in that the mouse went down.
+
+### Build and test
+
+`helper/build.sh` builds the helper on a Mac or on Windows; it says what it needs. On a Mac, set `ZIG` to a
+[Zig](https://ziglang.org) binary to build for Windows too. GitHub builds, tests and packages the plug-in for both
+on every push, with the engine binaries kept here.
+
+```bash
+python3 tests/test_helper.py
+```
+
+```bash
+lua tests/test_plugin.lua photo.arw
+```
+
+```bash
+lua tests/test_plugin.lua controls
+```
+
+## Licence
+
+GPLv3, like both projects it builds on (`spektrafilm.lrplugin/engine/LICENSE`). The film profiles are © Andrea
+Volpato, CC BY-SA 4.0; see `spektrafilm.lrplugin/engine/SPEKTRAFILM_LICENSE.txt`.
