@@ -33,9 +33,7 @@ jobs:
 
       # The engine is not built here: its binaries for both systems are in the repository.
       - name: Build the image helper
-        run: |
-          rm -rf spektrafilm.lrplugin/bin
-          helper/build.sh
+        run: helper/build.sh
 
       - name: Test the image helper
         run: python3 tests/test_helper.py

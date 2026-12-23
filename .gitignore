@@ -2,3 +2,5 @@
 __pycache__/
 # Written by Lightroom
 /log.txt
+# Built by helper/build.sh
+/spektrafilm.lrplugin/bin/

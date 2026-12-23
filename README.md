@@ -27,7 +27,7 @@ Larger film is finer: 35 mm is the default.
 1. Sign in to GitHub and open the newest run with a green tick under
    [Actions](https://github.com/Sateviss/LR-Spektrafilm/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess).
 2. Under **Artifacts** at the bottom, download `spektrafilm-mac.zip` or `spektrafilm-win.zip`. GitHub deletes them
-   after 90 days; if they are gone, use **Code > Download ZIP** on the repository's front page, which has both systems.
+   after 90 days; if they are gone, get the source and [build the helper](#build-and-test), which it does not include.
 3. Unzip it and keep the `spektrafilm.lrplugin` folder somewhere permanent. On a Mac, the programs in it are not
    signed, so clear the download mark or macOS will block them:
 
@@ -113,7 +113,7 @@ EXIF *User Comment*, unless the photo already has one. The complete settings are
 |---|---|
 | `spektrafilm.lrplugin/*.lua` | The plug-in |
 | `spektrafilm.lrplugin/engine/` | spektrafilm-rs v0.1.2, Mac and Windows builds, with shared film data |
-| `spektrafilm.lrplugin/bin/` | Built image helper |
+| `spektrafilm.lrplugin/bin/` | The image helper, once built; not in the repository |
 | `helper/` | The helper's C++ source, no dependencies |
 | `tests/` | Tests |
 
@@ -123,7 +123,8 @@ mouse while the photo is dragged, because Lightroom only tells a plug-in that th
 
 ### Build and test
 
-`helper/build.sh` builds the helper for the Mac, on a Mac. Set `ZIG` to a [Zig](https://ziglang.org) 0.17.1 binary
+The plug-in needs its helper built before it can run from a copy of this repository.
+`helper/build.sh` builds it for the Mac, on a Mac. Set `ZIG` to a [Zig](https://ziglang.org) 0.17.1 binary
 to build it for Windows, on any system. GitHub builds, tests and packages the plug-in for both
 on every push, with the engine binaries kept here.
 
