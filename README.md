@@ -6,21 +6,38 @@ A Lightroom Classic plug-in that develops photos on simulated film. Film modelin
 
 Runs on Apple silicon Macs and 64-bit Windows. The cloud-based Lightroom app has no plug-in support.
 
+| | |
+|---|---|
+| ![](docs/examples/original.jpg) | ![](docs/examples/kodak-portra-400.jpg) |
+| No film | Kodak Portra 400 on Portra Endura paper |
+| ![](docs/examples/fujifilm-velvia-100.jpg) | ![](docs/examples/kodak-kodachrome-64.jpg) |
+| Fujifilm Velvia 100 | Kodak Kodachrome 64 |
+| ![](docs/examples/kodak-vision3-250d.jpg) | ![](docs/examples/kodak-double-x.jpg) |
+| Kodak Vision3 250D on 2383 cinema print film | Kodak Double-X on 2302 print film |
+
+Grain and halation on Portra 400, at 100%:
+
+![](docs/examples/portra-100-percent.jpg)
+
+All from one raw file, with standard settings.
+
 ## Install
 
-1. Download the plug-in for your system from the latest [build](https://github.com/Sateviss/LR-Spektrafilm/actions)
-   (GitHub asks you to sign in), or this whole repository, which works on both. Keep the `spektrafilm.lrplugin`
-   folder somewhere permanent.
-2. In Lightroom Classic: **File > Plug-in Manager > Add**, and choose that folder.
+1. Sign in to GitHub and open the newest run with a green tick under
+   [Actions](https://github.com/Sateviss/LR-Spektrafilm/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess).
+2. Under **Artifacts** at the bottom, download `spektrafilm-mac.zip` or `spektrafilm-win.zip`. GitHub deletes them
+   after 90 days; if they are gone, use **Code > Download ZIP** on the repository's front page, which has both systems.
+3. Unzip it and keep the `spektrafilm.lrplugin` folder somewhere permanent. On a Mac, the programs in it are not
+   signed, so clear the download mark or macOS will block them:
 
-The programs in it are not signed. If macOS blocks them, clear the download mark from the folder:
+   ```bash
+   xattr -dr com.apple.quarantine /path/to/spektrafilm.lrplugin
+   ```
 
-```bash
-xattr -dr com.apple.quarantine /path/to/spektrafilm.lrplugin
-```
+4. In Lightroom Classic: **File > Plug-in Manager > Add**, and choose that folder.
 
-After updating the plug-in, restart Lightroom. *Reload Plug-in* can miss newly added files and then reports
-"Could not load toolkit script".
+To update, replace the folder and restart Lightroom. *Reload Plug-in* is not enough: it can miss newly added files
+and then reports "Could not load toolkit script".
 
 ## Use
 
@@ -77,6 +94,7 @@ EXIF *User Comment*, unless the photo already has one. The complete settings are
 
 - Exposing a **negative** differently changes tone and colour more than brightness, since the print is
   exposed to compensate. Use *Print brightness* for that. **Slide** film is scanned directly and does change.
+- Tri-X here is the reversal film 7266, which comes out very bright in sunlight. Try a *Film exposure* of about -2.
 - Vision3 "T" stocks are balanced for tungsten light, so daylight looks blue on them.
 - *Reference* precision calculates on the CPU in double precision. It took about five times as long as *Fast* on
   a 24 MP photo and used over 7 GB of memory.
