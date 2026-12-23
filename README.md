@@ -15,11 +15,12 @@ Runs on Apple silicon Macs and 64-bit Windows. The cloud-based Lightroom app has
 | ![](docs/examples/kodak-vision3-250d.jpg) | ![](docs/examples/kodak-double-x.jpg) |
 | Kodak Vision3 250D on 2383 cinema print film | Kodak Double-X on 2302 print film |
 
-Grain and halation on Portra 400, at 100%:
+Closer, on Portra 400:
 
-![](docs/examples/portra-100-percent.jpg)
+![](docs/examples/kodak-portra-400-close.jpg)
 
-All from one raw file, with standard settings.
+All from one raw file, with the film size set to Super 16 to bring out the grain, and otherwise standard settings.
+Larger film is finer: 35 mm is the default.
 
 ## Install
 
