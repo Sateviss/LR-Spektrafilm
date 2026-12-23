@@ -359,6 +359,14 @@ Parameters.tabs = {
     } },
 }
 
+--- True when everything the control needs is in place.
+function Parameters.applies(control, settings)
+    for _, name in ipairs(control.needs or {}) do
+        if not Parameters.conditions[name].test(settings) then return false end
+    end
+    return true
+end
+
 --- Call `action` with every control.
 function Parameters.each(action)
     for _, tab in ipairs(Parameters.tabs) do

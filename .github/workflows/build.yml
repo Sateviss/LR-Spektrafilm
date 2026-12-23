@@ -24,6 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The runner's own clang does not match its Visual Studio.
+      - name: Get Zig
+        if: matrix.system == 'win'
+        run: |
+          python3 -m pip install --quiet ziglang==0.17.1
+          python3 -c "import os, ziglang; print('ZIG=' + os.path.dirname(ziglang.__file__).replace(os.sep, '/') + '/zig.exe')" >> "$GITHUB_ENV"
+
       # The engine is not built here: its binaries for both systems are in the repository.
       - name: Build the image helper
         run: |

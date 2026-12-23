@@ -1,6 +1,8 @@
 -- The simulation's settings, and their translation to the engine's parameter file.
 
+local Numbers = require 'Numbers'
 local Parameters = require 'Parameters'
+local Stocks = require 'Stocks'
 
 local Settings = {}
 
@@ -30,6 +32,39 @@ function Settings.exportPresetFields()
         fields[#fields + 1] = { key = key, default = default }
     end
     return fields
+end
+
+--- A value as the interface shows it, or nil for a menu entry that is not on offer.
+local function shown(control, value, settings)
+    if control.low then return Numbers.format(value, control.digits) end
+    if not control.items then return value and 'on' or 'off' end
+    local items = type(control.items) == 'function' and control.items(settings) or control.items
+    for _, item in ipairs(items) do
+        if item.value == value then return item.title end
+    end
+    return nil
+end
+
+--- One line for people: the film, the paper, and every setting that was changed.
+function Settings.describe(settings)
+    local parts = { 'Film simulation: ' .. Stocks.describe(settings.spk_film, settings.spk_paper) }
+    -- Named above, or said by the file itself.
+    local known = { spk_film = true, spk_paper = true, spk_space = true }
+    for _, tab in ipairs(Parameters.tabs) do
+        for _, section in ipairs(tab.sections) do
+            local changes = {}
+            for _, control in ipairs(section.controls) do
+                local value = settings[control.key]
+                if value ~= control.default and not known[control.key] and Parameters.applies(control, settings) then
+                    local text = shown(control, value, settings)
+                    if text then changes[#changes + 1] = control.title .. ' ' .. text end
+                end
+            end
+            if #changes > 0 then parts[#parts + 1] = section.title .. ': ' .. table.concat(changes, ', ') end
+        end
+    end
+    if #parts == 1 then parts[2] = 'Standard settings' end
+    return table.concat(parts, '. ') .. '.'
 end
 
 --- Set a value in nested tables: 'a.b.1' is t.a.b[1].

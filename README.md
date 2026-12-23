@@ -66,6 +66,13 @@ Left out because this version of the engine ignores them: enlarger lens blur, dy
 spectral blur and the Hanatos adaptation surface. Per-channel values of the film's own physics (grain density and
 uniformity, scatter and halation radii, coupler matrix) and the print lamp are not offered either.
 
+### Recorded in the file
+
+Finished files keep the photo's metadata and add the film, the paper and every setting you changed, for example
+"Film simulation: Kodak Portra 400 on Kodak Professional Portra Endura. Camera: Film exposure 1.00." This goes in the
+EXIF *User Comment*, unless the photo already has one. The complete settings are also stored in XMP, under the
+`spektrafilm` prefix, for other programs to read. Captions and keywords are left alone.
+
 ### Good to know
 
 - Exposing a **negative** differently changes tone and colour more than brightness, since the print is
@@ -97,8 +104,8 @@ mouse while the photo is dragged, because Lightroom only tells a plug-in that th
 
 ### Build and test
 
-`helper/build.sh` builds the helper on a Mac or on Windows; it says what it needs. On a Mac, set `ZIG` to a
-[Zig](https://ziglang.org) binary to build for Windows too. GitHub builds, tests and packages the plug-in for both
+`helper/build.sh` builds the helper for the Mac, on a Mac. Set `ZIG` to a [Zig](https://ziglang.org) 0.17.1 binary
+to build it for Windows, on any system. GitHub builds, tests and packages the plug-in for both
 on every push, with the engine binaries kept here.
 
 ```bash

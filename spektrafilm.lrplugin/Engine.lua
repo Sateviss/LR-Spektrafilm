@@ -9,7 +9,7 @@ local Json = require 'Json'
 local Settings = require 'Settings'
 local Stocks = require 'Stocks'
 
-local Engine = {}
+local Engine = { version = 'spektrafilm-rs 0.1.2' }
 
 local function inBundle(...)
     local path = _PLUGIN.path

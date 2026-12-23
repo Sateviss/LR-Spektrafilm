@@ -333,6 +333,20 @@ test('Windows command syntax', function()
     assert(not pcall(Engine.shellCommand, { 'a"b' }, {}, 'log', true))
 end)
 
+test('settings are described for people', function()
+    same(Settings.describe(with()),
+        'Film simulation: Kodak Portra 400 on Kodak Professional Portra Endura. Standard settings.')
+    same(Settings.describe(with { spk_exposure = 1, spk_format = 56, spk_grain = false, spk_grainSize = 2, spk_diffusion = 'cinebloom' }),
+        'Film simulation: Kodak Portra 400 on Kodak Professional Portra Endura. Stock: Film size Medium format, 6 cm. '
+        .. 'Camera: Film exposure 1.00. Grain: Grain off. Diffusion filter on the camera: Filter CineBloom.')
+    -- Settings without an effect are left out: slides are not printed, and other films have other times.
+    same(Settings.describe(with { spk_film = 'fujifilm_velvia_100', spk_printContrast = 1.5, spk_filmTime = 6.5 }),
+        'Film simulation: ' .. Stocks.get('fujifilm_velvia_100').name .. ', scanned. Standard settings.')
+    for _, item in ipairs(Stocks.filmItems()) do
+        if item.value then assert(not Settings.describe(with { spk_film = item.value }):find('[^ -~]'), 'plain ASCII only') end
+    end
+end)
+
 test('crop detection', function()
     same(Render.cropOf { CropLeft = 0, CropTop = 0, CropRight = 1, CropBottom = 1, CropAngle = 0 }, nil)
     same(Render.cropOf({ CropLeft = 0.1 }).right, 1)
@@ -394,6 +408,8 @@ test('export formats and spaces', function()
                 { format = format, bits = 8, quality = 0.8, space = 'AdobeRGB', resized = true })
             same(property(out, 'format'), format)
             same(property(out, 'pixelWidth'), '600')
+            local bytes = readAll(out)
+            assert(bytes:find('Film simulation: Kodak Portra 400 on', 1, true) and bytes:find('<spektrafilm:Film>Kodak Portra 400<', 1, true), 'not recorded')
             same(property(out, 'profile'), 'Adobe RGB (1998)')
         end))
     end

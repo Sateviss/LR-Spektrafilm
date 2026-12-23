@@ -12,6 +12,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 import zlib
 from pathlib import Path
 
@@ -251,6 +252,53 @@ class HelperTest(unittest.TestCase):
                 data = self.finish(self.dir / "in.tif", format=kind, meta=self.dir / "meta.tif").read_bytes()
                 self.assertIn(b"kw1", data)
                 self.assertIn(b"SONY", data)
+
+    def recorded(self, meta, comment, kind="tiff", **details):
+        """Finish a small picture with a record; return its bytes and its XMP properties."""
+        note = self.dir / "record.txt"
+        note.write_bytes("".join(f"{k}={v}\n" for k, v in {"Comment": comment, **details}.items()).encode())
+        write_tiff(self.dir / "in.tif", 32, 16, [20000] * 32 * 16 * 3)
+        data = self.finish(self.dir / "in.tif", format=kind, meta=meta, record=note).read_bytes()
+        packet = data[data.index(b"<x:xmpmeta"):data.index(b"</x:xmpmeta>") + 12]
+        properties = {}
+        for description in ElementTree.fromstring(packet).iter("{http://www.w3.org/1999/02/22-rdf-syntax-ns#}Description"):
+            for item in description:
+                name = item.tag.split("}")[1]
+                self.assertNotIn(name, properties, "written twice")
+                properties[name] = "".join(item.itertext()).strip()
+        return data, properties
+
+    def test_the_simulation_is_recorded_in_every_format(self):
+        write_tiff(self.dir / "meta.tif", 2, 2, [0] * 12, metadata=True)
+        write_tiff(self.dir / "plain.tif", 2, 2, [0] * 12)
+        comment = "Film simulation: A & B <1>. Standard settings."
+        for kind in ("tiff", "jpeg", "png"):
+            for meta in ("meta.tif", "plain.tif"):
+                with self.subTest(kind=kind, meta=meta):
+                    data, xmp = self.recorded(self.dir / meta, comment, kind, Film="A & B", Settings='{"a":"x=1"}')
+                    self.assertIn(b"ASCII\0\0\0" + comment.encode(), data)
+                    self.assertEqual((xmp["UserComment"], xmp["Film"], xmp["Settings"]), (comment, "A & B", '{"a":"x=1"}'))
+                    self.assertEqual("subject" in xmp, meta == "meta.tif")
+
+    def test_a_new_simulation_replaces_the_old_record(self):
+        write_tiff(self.dir / "meta.tif", 2, 2, [0] * 12, metadata=True)
+        self.recorded(self.dir / "meta.tif", "Film simulation: Old.", Film="Old")
+        first = self.dir / "first.tif"
+        next(self.dir.glob("out*")).rename(first)
+        data, xmp = self.recorded(first, "Film simulation: New.", Film="New")
+        self.assertEqual((xmp["UserComment"], xmp["Film"], xmp["subject"]), ("Film simulation: New.", "New", "kw1"))
+        self.assertNotIn(b"Old", data)
+
+    def test_a_comment_of_the_photos_own_is_kept(self):
+        own = XMP.replace(b"</rdf:RDF>", b'<rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:spektrafilm='
+                          b'"https://github.com/Sateviss/LR-Spektrafilm/ns/1.0/" rdf:about="" spektrafilm:Film="Old"><exif:UserComment>'
+                          b'<rdf:Alt><rdf:li xml:lang="x-default">At the lake</rdf:li></rdf:Alt></exif:UserComment>'
+                          b'</rdf:Description></rdf:RDF>')
+        write_tiff(self.dir / "meta.tif", 2, 2, [0] * 12, metadata=own)
+        data, xmp = self.recorded(self.dir / "meta.tif", "Film simulation: New.", Film="New")
+        self.assertEqual((xmp["UserComment"], xmp["Film"]), ("At the lake", "New"))
+        self.assertNotIn(b"Film simulation", data)
+        self.assertNotIn(b"Old", data)
 
     def test_eight_bit_tiff(self):
         write_tiff(self.dir / "in.tif", 4, 4, [65535, 0, 32896] * 16)

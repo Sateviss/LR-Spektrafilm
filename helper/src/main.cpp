@@ -11,6 +11,7 @@
 
 #include <cstdio>
 #include <map>
+#include <sstream>
 
 #include "color.hpp"
 #include "geometry.hpp"
@@ -52,6 +53,19 @@ static std::vector<double> numbers(const std::string& text, char separator, size
 
 static double number(const Options& options, const std::string& key, const std::string& fallback) {
     return numbers(optional(options, key, fallback), ',', 1)[0];
+}
+
+/// A UTF-8 text file of `key=value` lines.
+static Options keysAndValues(const std::string& path) {
+    const MappedFile file(path);
+    std::istringstream text(std::string(file.data(), file.data() + file.size()));
+    Options result;
+    for (std::string line; std::getline(text, line);) {
+        const size_t equals = line.find('=');
+        if (equals == std::string::npos) throw Failure(path + " is damaged");
+        result[line.substr(0, equals)] = line.substr(equals + 1);
+    }
+    return result;
 }
 
 static Crop cropBox(const Options& options) {
@@ -112,6 +126,12 @@ static void finish(const Options& options) {
 
     Metadata metadata;
     if (options.count("meta")) metadata = TiffReader(options.at("meta")).metadata();
+    if (options.count("record")) {
+        auto lines = keysAndValues(options.at("record"));
+        const std::string comment = lines["Comment"];
+        lines.erase("Comment");
+        metadata.record(comment, lines);
+    }
     metadata.describe(image.width, image.height, orientation);
 
     const std::string& path = required(options, "out");

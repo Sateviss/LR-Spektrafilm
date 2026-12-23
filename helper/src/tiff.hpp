@@ -2,6 +2,8 @@
 #pragma once
 
 #include <map>
+#include <tuple>
+#include <utility>
 
 #include "common.hpp"
 
@@ -19,7 +21,8 @@ constexpr uint16_t Width = 256, Height = 257, BitsPerSample = 258, Compression =
                    YResolution = 283, PlanarConfig = 284, ResolutionUnit = 296, Software = 305, DateTime = 306,
                    Artist = 315, Predictor = 317, SampleFormat = 339, Xmp = 700, Copyright = 33432, Iptc = 33723,
                    Exif = 34665, Icc = 34675, Gps = 34853;
-constexpr uint16_t MakerNote = 37500, PixelWidth = 40962, PixelHeight = 40963, Interop = 40965;     // EXIF
+constexpr uint16_t ExifVersion = 36864, MakerNote = 37500, UserComment = 37510, PixelWidth = 40962,
+                   PixelHeight = 40963, Interop = 40965;     // EXIF
 }
 
 inline int typeSize(uint16_t type) {
@@ -33,10 +36,98 @@ inline Entry numberEntry(uint16_t type, std::initializer_list<uint32_t> values) 
     return entry;
 }
 
+/// Just enough XMP editing for the few properties written here. Names carry Adobe's prefixes.
+namespace xmp {
+
+constexpr const char* NAMESPACE = "https://github.com/Sateviss/LR-Spektrafilm/ns/1.0/";
+
+/// Where a property starts and ends, as an element or an attribute. Empty at the end if absent.
+inline std::pair<size_t, size_t> find(const std::string& text, const std::string& name) {
+    for (size_t at = 0; (at = text.find("<" + name, at)) != std::string::npos; ++at) {
+        const size_t after = at + 1 + name.size(), open = text.find('>', after);
+        if (open == std::string::npos) break;
+        if (!std::strchr(" \t\r\n/>", text[after])) continue;     // a longer name
+        if (text[open - 1] == '/') return {at, open + 1};
+        const std::string closing = "</" + name + ">";
+        const size_t end = text.find(closing, open);
+        if (end != std::string::npos) return {at, end + closing.size()};
+    }
+    for (const char* space : {" ", "\n", "\t"}) {
+        const size_t at = text.find(space + name + "=\"");
+        if (at == std::string::npos) continue;
+        const size_t end = text.find('"', at + name.size() + 3);
+        if (end != std::string::npos) return {at, end + 1};
+    }
+    return {text.size(), text.size()};
+}
+
+inline void erase(std::string& text, const std::string& name) {
+    for (auto [from, to] = find(text, name); from != to; std::tie(from, to) = find(text, name)) text.erase(from, to - from);
+}
+
+inline std::string escaped(const std::string& value) {
+    std::string result;
+    for (char c : value) {
+        if (c == '&') result += "&amp;";
+        else if (c == '<') result += "&lt;";
+        else if (c == '>') result += "&gt;";
+        else result += c;
+    }
+    return result;
+}
+
+}  // namespace xmp
+
 /// What is worth carrying from Lightroom's file to the finished one.
 struct Metadata {
     Directory main, exif, gps;
     Bytes xmp, iptc;
+
+    /// Note how the picture was made: `comment` where programs show it, unless the photo
+    /// has a comment of its own, and `details` as properties for programs to read.
+    void record(const std::string& comment, const std::map<std::string, std::string>& details) {
+        const std::string marker = comment.substr(0, comment.find(':') + 1);
+        // Blank, or left by an earlier run.
+        auto replaceable = [&](const std::string& text) {
+            return text.find(marker) != std::string::npos ||
+                   std::all_of(text.begin(), text.end(), [](char c) { return c == 0 || std::strchr(" \t\r\n", c); });
+        };
+        std::string text(xmp.begin(), xmp.end()), written;
+        const auto [from, to] = xmp::find(text, "exif:UserComment");
+        bool inside = true;
+        for (size_t i = from; i < to; ++i) {
+            if (text[i] == '<') inside = false;
+            if (inside) written += text[i];
+            if (text[i] == '>') inside = true;
+        }
+        std::string embedded;
+        if (auto found = exif.find(tag::UserComment); found != exif.end() && found->second.data.size() > 8)
+            embedded.assign(found->second.data.begin() + 8, found->second.data.end());     // after the encoding's name
+
+        std::string properties;
+        if (replaceable(written) && replaceable(embedded)) {
+            Bytes value;
+            put(value, "ASCII\0\0\0", 8);
+            put(value, comment.data(), comment.size());
+            if (exif.empty()) exif[tag::ExifVersion] = {7, 4, {'0', '2', '3', '2'}};
+            exif[tag::UserComment] = {7, uint32_t(value.size()), value};
+            xmp::erase(text, "exif:UserComment");
+            properties += "<exif:UserComment><rdf:Alt><rdf:li xml:lang=\"x-default\">" + xmp::escaped(comment) +
+                          "</rdf:li></rdf:Alt></exif:UserComment>";
+        }
+        for (const auto& [name, value] : details) {
+            xmp::erase(text, "spektrafilm:" + name);
+            properties += "<spektrafilm:" + name + ">" + xmp::escaped(value) + "</spektrafilm:" + name + ">";
+        }
+        if (text.empty())
+            text = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+                   "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"></rdf:RDF></x:xmpmeta>";
+        const size_t end = text.rfind("</rdf:RDF>");
+        if (end == std::string::npos) throw Failure("the photo's XMP metadata is damaged");
+        text.insert(end, "<rdf:Description rdf:about=\"\" xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" xmlns:spektrafilm=\"" +
+                             std::string(xmp::NAMESPACE) + "\">" + properties + "</rdf:Description>");
+        xmp.assign(text.begin(), text.end());
+    }
 
     /// Correct the statements that describe the pixels rather than the photo.
     void describe(int width, int height, int orientation) {

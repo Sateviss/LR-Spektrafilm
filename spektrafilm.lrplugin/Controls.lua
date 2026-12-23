@@ -11,8 +11,9 @@ local bind = LrView.bind
 local LABEL = LrView.share 'spk_label'
 
 --- A binding that is true while everything the control needs is in place.
-local function enabled(needs)
-    if not needs or #needs == 0 then return true end
+local function enabled(control)
+    local needs = control.needs or {}
+    if #needs == 0 then return true end
     local keys, seen = {}, {}
     for _, name in ipairs(needs) do
         for _, key in ipairs(Parameters.conditions[name].keys) do
@@ -24,12 +25,7 @@ local function enabled(needs)
     end
     return bind {
         keys = keys,
-        operation = function(_, values)
-            for _, name in ipairs(needs) do
-                if not Parameters.conditions[name].test(values) then return false end
-            end
-            return true
-        end,
+        operation = function(_, values) return Parameters.applies(control, values) end,
     }
 end
 
@@ -67,7 +63,7 @@ local function menuItems(control)
 end
 
 local function draw(f, control)
-    local isEnabled = enabled(control.needs)
+    local isEnabled = enabled(control)
     if control.low then
         return Controls.slider(f, control, isEnabled)
     elseif control.items then

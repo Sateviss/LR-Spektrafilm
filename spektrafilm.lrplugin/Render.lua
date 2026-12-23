@@ -7,6 +7,9 @@ local LrPathUtils = import 'LrPathUtils'
 local LrTasks = import 'LrTasks'
 
 local Engine = require 'Engine'
+local Json = require 'Json'
+local Settings = require 'Settings'
+local Stocks = require 'Stocks'
 
 local Render = {}
 
@@ -136,6 +139,20 @@ local function cropOption(crop)
         crop.left, crop.top, crop.right, crop.bottom, crop.angle) }
 end
 
+--- What the helper notes in a finished file: a line for people, and details for programs.
+local function recordOption(settings, folder)
+    local paper = Stocks.resolvePaper(settings.spk_film, settings.spk_paper)
+    local path = LrPathUtils.child(folder, 'record.txt')
+    local file = assert(io.open(path, 'wb'))
+    file:write('Comment=', Settings.describe(settings), '\n',
+        'Film=', Stocks.get(settings.spk_film).name, '\n',
+        'Paper=', paper and Stocks.get(paper).name or 'None', '\n',
+        'Engine=', Engine.version, '\n',
+        'Settings=', Json.encode(settings), '\n')
+    file:close()
+    return { 'record', path }
+end
+
 local function simulate(input, settings, spaceName, folder, scale)
     local output = LrPathUtils.child(folder, 'simulated.tif')
     local space = Engine.outputSpaces[spaceName]
@@ -221,6 +238,7 @@ function Render.toNewFile(photo, settings, folder)
     options[#options + 1] = { 'orientation', input.orientation }
     options[#options + 1] = { 'bake', 0 }
     options[#options + 1] = { 'meta', metadata }
+    options[#options + 1] = recordOption(settings, folder)
     options[#options + 1] = { 'format', 'tiff' }
 
     local original = photo:getRawMetadata('path')
@@ -270,6 +288,7 @@ function Render.forExport(photo, settings, folder, rendered, output, options)
     finish[#finish + 1] = { 'orientation', input.orientation }
     if options.resized then finish[#finish + 1] = { 'match', rendered } end
     finish[#finish + 1] = { 'meta', rendered }
+    finish[#finish + 1] = recordOption(settings, folder)
     finish[#finish + 1] = { 'space', options.space }
     finish[#finish + 1] = { 'format', options.format }
     finish[#finish + 1] = { 'bits', options.bits }
