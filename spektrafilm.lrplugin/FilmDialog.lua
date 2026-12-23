@@ -194,6 +194,23 @@ local function startPreviewing(photo, props, folder)
     end
 end
 
+--- The preview, which calls `grab` when the mouse goes down on it. Lightroom reports that for
+-- text but not for pictures, so an empty text lies on top.
+local function draggablePicture(f, grab)
+    local picture = f:picture { value = LrView.bind 'preview', width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT }
+    local cover = f:static_text {
+        title = '', width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT,
+        tooltip = 'Zoom in, then drag the photo to move around.',
+        mouse_down = function()
+            grab()
+            return true
+        end,
+    }
+    -- The front view comes last on a Mac and first on Windows.
+    if WIN_ENV then return f:view { place = 'overlapping', cover, picture } end
+    return f:view { place = 'overlapping', picture, cover }
+end
+
 --- How closely to look, and at which part.
 local function viewControls(f, props)
     local bind = LrView.bind
@@ -249,14 +266,7 @@ local function choose(context, photos, photo, folder)
             spacing = f:dialog_spacing(),
             f:column {
                 spacing = f:control_spacing(),
-                f:picture {
-                    value = bind 'preview', width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT,
-                    tooltip = 'Zoom in, then drag the photo to move around.',
-                    mouse_down = function()
-                        grab()
-                        return true
-                    end,
-                },
+                draggablePicture(f, grab),
                 viewControls(f, props),
                 f:static_text {
                     title = bind 'status', width = PREVIEW_WIDTH, height_in_lines = 3, wrap = true,
