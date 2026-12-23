@@ -36,6 +36,13 @@ inline Entry numberEntry(uint16_t type, std::initializer_list<uint32_t> values) 
     return entry;
 }
 
+inline Entry rationalEntry(uint32_t numerator, uint32_t denominator) {
+    Entry entry{5, 1, {}};
+    putLE(entry.data, numerator, 4);
+    putLE(entry.data, denominator, 4);
+    return entry;
+}
+
 /// Just enough XMP editing for the few properties written here. Names carry Adobe's prefixes.
 namespace xmp {
 

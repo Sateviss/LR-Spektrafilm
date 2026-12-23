@@ -167,8 +167,10 @@ static void view(const Options& options) {
     writeJpeg(required(options, "out"), image, 0.9, makeProfile(to), {});
 }
 
-/// Writes frames <out>1.jpg, <out>2.jpg... with one pixel for every --density pixels of the
-/// box. Whoever shows them deletes each when showing the next, which sets the pace.
+/// The mouse moves in points of --density pixels of the box each. Writes frames <out>1.jpg,
+/// <out>2.jpg... with one pixel for every --coarseness pixels of the box, and a resolution
+/// that makes them the size of the box all the same. Whoever shows them deletes each when
+/// showing the next, which sets the pace.
 /// Prints the centre the picture was left at, or nothing if it was not moved.
 /// --pointer replaces the mouse with a list of positions, for tests.
 static void drag(const Options& options) {
@@ -183,6 +185,11 @@ static void drag(const Options& options) {
     const PixelRows rows = source.rows();
     const View grabbed = viewOf(options, source);
     const int density = int(number(options, "density", "1"));
+    const int coarseness = int(number(options, "coarseness", "1"));
+    if (density < 1 || coarseness < 1) throw Failure("--density and --coarseness must be at least 1");
+    Metadata size;      // a point is 1/72 inch
+    size.main[tag::XResolution] = size.main[tag::YResolution] = rationalEntry(uint32_t(72 * density), uint32_t(coarseness));
+    size.main[tag::ResolutionUnit] = numberEntry(3, {2});       // inches
     const std::string& out = required(options, "out");
     auto frame = [&](int i) { return out + std::to_string(i) + ".jpg"; };
 
@@ -195,10 +202,10 @@ static void drag(const Options& options) {
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
             continue;
         }
-        Image image = wanted.sketch(rows, density);
+        Image image = wanted.sketch(rows, coarseness);
         converter.apply(image);
         // Renamed when complete, so that nobody reads half a frame.
-        writeJpeg(out + "unfinished", image, 0.85, profile, {});
+        writeJpeg(out + "unfinished", image, 0.85, profile, size);
         std::filesystem::rename(filePath(out + "unfinished"), filePath(frame(++count)));
         shown = wanted;
     }

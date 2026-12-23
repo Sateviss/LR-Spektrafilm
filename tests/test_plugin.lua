@@ -55,7 +55,7 @@ local sdk = {
             local a, _, code = os.execute(command)
             return type(a) == 'number' and a or code
         end,
-        pcall = pcall,
+        pcall = pcall, yield = function() coroutine.yield() end,
     },
     LrApplication = {},
     -- Views are plain tables here, so that a test can walk them.
@@ -524,7 +524,7 @@ test('the dialog: preview, change a setting, zoom, move, drag, zoom out, confirm
                     assert(exists(last), 'the frame shown must exist')
                     if last:find('/drag-', 1, true) then
                         frames = frames + 1
-                        same(property(last, 'pixelWidth') .. 'x' .. property(last, 'pixelHeight'), '680x600', 'half size')
+                        same(property(last, 'pixelWidth') .. 'x' .. property(last, 'pixelHeight'), '453x400', 'a third of the size')
                     end
                 end
                 os.execute('sleep 0.005')

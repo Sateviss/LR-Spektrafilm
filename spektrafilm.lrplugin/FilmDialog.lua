@@ -23,7 +23,9 @@ local DENSITY = MAC_ENV and 2 or 1
 local IMAGE_SUFFIX = MAC_ENV and '@2x.jpg' or '.jpg'
 local SETTLE = 0.35         -- seconds without a change before a preview starts
 local IDLE = 0.03           -- seconds between looks for something to do
-local FRAME = 0.01          -- the same while the photo is being dragged
+-- Pixels of the preview per pixel, each way, while dragging: fewer to load is much smoother.
+-- macOS enlarges such frames to size; Windows is not known to, so it gets all of them.
+local COARSENESS = MAC_ENV and 3 or 1
 local CLOSEST = 4           -- the zoom slider's far end, in screen pixels per photo pixel
 
 local WIDTH, HEIGHT = PREVIEW_WIDTH * DENSITY, PREVIEW_HEIGHT * DENSITY       -- in pixels
@@ -79,7 +81,7 @@ local function makePreviewer(photo, folder)
     function previewer.drag(view, frames, show)
         local finished, ok, x, y = false, nil, nil, nil
         LrTasks.startAsyncTask(function()
-            ok, x, y = LrTasks.pcall(Render.drag, prepared, view, folder, frames, WIDTH, HEIGHT, DENSITY)
+            ok, x, y = LrTasks.pcall(Render.drag, prepared, view, folder, frames, WIDTH, HEIGHT, DENSITY, COARSENESS)
             finished = true
         end)
         local count = 0
@@ -92,7 +94,7 @@ local function makePreviewer(photo, folder)
             elseif last then
                 break
             end
-            LrTasks.sleep(FRAME)
+            LrTasks.yield()         -- even the shortest sleep takes about 30 ms, longer than a frame
         end
         if not ok then error(x, 0) end
         return x, y

@@ -214,11 +214,12 @@ function Render.view(prepared, view, folder, output, width, height)
         LrPathUtils.child(folder, 'view.log'))
 end
 
---- Move a prepared picture with the mouse; see Engine.drag. The frames have a pixel for
--- every `density` pixels of the box.
-function Render.drag(prepared, view, folder, frames, width, height, density)
+--- Move a prepared picture with the mouse; see Engine.drag. `density` is the box's pixels
+-- per screen point, and the frames have a pixel for every `coarseness` pixels of the box.
+function Render.drag(prepared, view, folder, frames, width, height, density, coarseness)
     local options = viewOptions(prepared, view, width, height)
     options[#options + 1] = { 'density', density }
+    options[#options + 1] = { 'coarseness', coarseness }
     return Engine.drag(prepared.path, frames, options, LrPathUtils.child(folder, 'drag.log'))
 end
 

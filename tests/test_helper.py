@@ -396,7 +396,7 @@ class HelperTest(unittest.TestCase):
         for orientation, crop, zoom in ((1, "0,0,1,1,0", 1), (6, self.TURNED, 2), (3, self.TURNED, 0.6), (8, "0,0,1,1,0", 3.7)):
             shared = {"in": self.dir / "in.tif", "assign": "sRGB", "crop": crop, "orientation": orientation,
                       "box": "80x60", "zoom": zoom}
-            left_at = run("drag", **shared, out=self.dir / "f", centre="0.5,0.5", density=2, pointer="5,5 9,-3")
+            left_at = run("drag", **shared, out=self.dir / "f", centre="0.5,0.5", density=2, coarseness=2, pointer="5,5 9,-3")
             x, y = map(float, left_at.split())
             # The picture follows the hand, so what is in the middle moves the other way.
             self.assertLess(x, 0.5)
@@ -417,6 +417,17 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(run("drag", **shared, centre="0.5,0.5", pointer="0,0 9,0 6,0 30,0"), "0.40000000 0.50000000")
         self.assertEqual(sorted(p.name for p in self.dir.glob("f*")), ["f1.jpg", "f2.jpg"])
         self.assertEqual(run("drag", **shared, centre="0.5,0.5", pointer="3,3"), "")
+
+    def test_the_picture_follows_the_mouse_however_coarse_the_frames(self):
+        self.smooth(300, 200)
+        for coarseness, size in ((1, (100, 100)), (2, (50, 50)), (4, (25, 25))):
+            left_at = run("drag", **{"in": self.dir / "in.tif"}, assign="sRGB", out=self.dir / "f", box="100x100", zoom=1,
+                          centre="0.5,0.5", density=2, coarseness=coarseness, pointer="0,0 -15,10")
+            self.assertEqual(left_at, "0.60000000 0.40000000")      # 30 and 20 pixels of 300 and 200
+            frame = (self.dir / "f1.jpg").read_bytes()
+            at = frame.index(b"\xff\xc0") + 5
+            self.assertEqual(struct.unpack(">HH", frame[at:at + 4]), size)
+            self.assertIn(struct.pack("<II", 144, coarseness), frame)       # dots per inch
 
     def test_errors_are_reported(self):
         with self.assertRaisesRegex(RuntimeError, "cannot open"):
