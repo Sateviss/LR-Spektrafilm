@@ -51,6 +51,10 @@ Simulation* does the same without the dialog.
 coarsely while it moves and sharply when you let go. The two sliders beside the zoom move it too. Zooming in first
 develops the photo at full size, which takes a few seconds; *Fit* goes back to the quick preview.
 
+**To compare stocks**, open the *Film stock* or *Paper stock* tab above the preview. Each shows the photo, small, on
+every film or paper with your current settings, and clicking one chooses it. Slide film is not printed, so it has no
+papers to compare.
+
 **When exporting**, add *Film Simulation (spektrafilm)* under **Post-Process Actions** in the Export dialog. It is
 saved with export presets and writes JPEG, TIFF or PNG.
 
@@ -120,6 +124,10 @@ EXIF *User Comment*, unless the photo already has one. The complete settings are
 The helper covers what the engine leaves out: it turns Lightroom's gamma-encoded renders into linear light, applies
 crop, rotation and size, and adds the colour profile and metadata. It also draws the zoomed preview, and follows the
 mouse while the photo is dragged, because Lightroom only tells a plug-in that the mouse went down.
+
+Previews of a raw file start from a small copy of it, made once each time the dialog opens. The engine cannot save
+one, but it can write out the exposure on film (`SPEKTRAFILM_DUMP_FILM_LOG_RAW`), which the helper turns back into the
+picture; see `Engine.shrinkRaw`. If a newer engine drops that, this is what breaks.
 
 ### Build and test
 

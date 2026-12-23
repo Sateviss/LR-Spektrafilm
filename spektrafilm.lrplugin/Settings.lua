@@ -83,6 +83,7 @@ end
 --- Engine parameters.
 -- frame.scale:       working size relative to the input file
 -- frame.formatShare: how much of the film frame's long side the input covers
+-- frame.inputSpace:  engine name of the input's primaries
 -- frame.outputSpace: engine name of the output primaries
 function Settings.engineParams(s, frame)
     local params = {}
@@ -104,7 +105,7 @@ function Settings.engineParams(s, frame)
     assign(params, 'camera.diffusion_filter.active', s.spk_diffusion ~= 'none')
     assign(params, 'enlarger.diffusion_filter.active', s.spk_printDiffusion ~= 'none')
     assign(params, 'camera.film_format_mm', s.spk_format * frame.formatShare)
-    assign(params, 'io.input_color_space', 'ProPhoto RGB')      -- the engine overrides this for raw files
+    assign(params, 'io.input_color_space', frame.inputSpace)     -- the engine overrides this for raw files
     assign(params, 'io.output_color_space', frame.outputSpace)
     assign(params, 'io.upscale_factor', frame.scale)
     assign(params, 'settings.use_enlarger_lut', true)

@@ -13,8 +13,10 @@ local LrView = import 'LrView'
 local Batch = require 'Batch'
 local Controls = require 'Controls'
 local Engine = require 'Engine'
+local Parameters = require 'Parameters'
 local Render = require 'Render'
 local Settings = require 'Settings'
+local StockGrid = require 'StockGrid'
 local Stocks = require 'Stocks'
 
 local PREVIEW_WIDTH, PREVIEW_HEIGHT = 680, 600      -- in screen points
@@ -47,7 +49,7 @@ local function makePreviewer(photo, folder)
     local prepared, preparedVersion
 
     local function inputFor(settings, longEdge)
-        local kind = Render.usesRaw(photo, settings) and 'raw' or longEdge and 'edit' or 'full-edit'
+        local kind = (Render.usesRaw(photo, settings) and 'raw' or 'edit') .. (longEdge and '-small' or '')
         if not inputs[kind] then
             local own = LrPathUtils.child(folder, kind)
             LrFileUtils.createAllDirectories(own)
@@ -59,6 +61,14 @@ local function makePreviewer(photo, folder)
     --- The whole photo. Returns its scale.
     function previewer.whole(settings, image)
         return Render.preview(inputFor(settings, WIDTH), settings, folder, image, WIDTH, HEIGHT)
+    end
+
+    --- Returns a function that draws the whole photo small, for StockGrid.
+    function previewer.thumbnails(settings)
+        local input = inputFor(settings, WIDTH)
+        return function(tileSettings, own, image, width, height)
+            Render.preview(input, tileSettings, own, image, width, height)
+        end
     end
 
     --- True when a part can be shown without simulating first. `version` changes
@@ -103,15 +113,17 @@ local function makePreviewer(photo, folder)
     return previewer
 end
 
---- Keeps the preview up to date with the settings and the view until told to stop.
+--- Keeps the open tab up to date with the settings and the view until told to stop.
+-- `grids` are the tabs of stocks, by the tab's name.
 -- Returns functions to call when the mouse goes down on the picture, and to stop.
-local function startPreviewing(photo, props, folder)
+local function startPreviewing(photo, props, folder, grids)
     local version = 1
     local grabbed, stop, running = false, false, true
     for key in pairs(Settings.defaults) do
         props:addObserver(key, function() version = version + 1 end)
     end
     local function currentView()
+        if grids[props.tab] then return { name = props.tab, id = props.tab } end
         if props.fit == 0 or props.zoom <= 0 then return { name = 'whole', id = 'whole' } end
         local view = {
             name = 'part', zoom = scaleAt(props.zoom, props.fit), x = props.viewX / 100, y = props.viewY / 100,
@@ -122,7 +134,8 @@ local function startPreviewing(photo, props, folder)
 
     LrTasks.startAsyncTask(function()
         local previewer = makePreviewer(photo, folder)
-        local shown = { whole = {}, part = {} }     -- the version and view last tried, and its image
+        local shown = { whole = {}, part = {} }     -- the version and view last tried, its image and status
+        for name in pairs(grids) do shown[name] = {} end
         local triedVersion, count = 0, 0
 
         local function show(name, image)
@@ -131,7 +144,24 @@ local function startPreviewing(photo, props, folder)
             if previous then LrFileUtils.delete(previous) end
         end
 
+        --- What to say below the tabs for as long as this view stays as it is.
+        local function report(name, text)
+            shown[name].status, props.status = text, text
+        end
+
+        local function renderGrid(wanted, view)
+            local settings, last = Settings.snapshot(props), shown[view.name]
+            last.version, last.id = wanted, view.id
+            props.status = 'Developing the photo on every stock...'
+            local complete, failure = grids[view.name].render(settings, previewer.thumbnails(settings), function()
+                return version == wanted and props.tab == view.name and not stop
+            end)
+            if not complete then last.version = nil end
+            report(view.name, failure or Stocks.describe(settings.spk_film, settings.spk_paper))
+        end
+
         local function render(wanted, view)
+            if grids[view.name] then return renderGrid(wanted, view) end
             local settings, last = Settings.snapshot(props), shown[view.name]
             if last.version ~= wanted then
                 props.status = view.name == 'whole' and 'Developing the preview...'
@@ -146,7 +176,7 @@ local function startPreviewing(photo, props, folder)
                 previewer.part(settings, wanted, view, image)
             end
             show(view.name, image)
-            props.status = Stocks.describe(settings.spk_film, settings.spk_paper)
+            report(view.name, Stocks.describe(settings.spk_film, settings.spk_paper))
         end
 
         local function drag(view)
@@ -160,9 +190,9 @@ local function startPreviewing(photo, props, folder)
             end
         end
 
-        local function try(action, ...)
+        local function try(name, action, ...)
             local ok, message = LrTasks.pcall(action, ...)
-            if not ok then props.status = tostring(message) end
+            if not ok then report(name, tostring(message)) end
         end
 
         while not stop do
@@ -171,16 +201,17 @@ local function startPreviewing(photo, props, folder)
             local movable = view.name == 'part' and previewer.ready(wanted)
             if grabbed and movable then
                 grabbed = false
-                try(drag, view)
+                try(view.name, drag, view)
             elseif last.version == wanted and last.id == view.id then
                 if last.image and props.preview ~= last.image then props.preview = last.image end
+                if last.status and props.status ~= last.status then props.status = last.status end
                 LrTasks.sleep(IDLE)
             else
                 -- New settings are worth waiting for; moving around should follow the hand.
                 if triedVersion ~= wanted then LrTasks.sleep(SETTLE) end
                 if version == wanted and not stop then
                     triedVersion = wanted
-                    try(render, wanted, view)
+                    try(view.name, render, wanted, view)
                 end
             end
             if not movable then grabbed = false end
@@ -194,23 +225,6 @@ local function startPreviewing(photo, props, folder)
         stop = true
         while running do LrTasks.sleep(0.05) end
     end
-end
-
---- The preview, which calls `grab` when the mouse goes down on it. Lightroom reports that for
--- text but not for pictures, so an empty text lies on top.
-local function draggablePicture(f, grab)
-    local picture = f:picture { value = LrView.bind 'preview', width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT }
-    local cover = f:static_text {
-        title = '', width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT,
-        tooltip = 'Zoom in, then drag the photo to move around.',
-        mouse_down = function()
-            grab()
-            return true
-        end,
-    }
-    -- The front view comes last on a Mac and first on Windows.
-    if WIN_ENV then return f:view { place = 'overlapping', cover, picture } end
-    return f:view { place = 'overlapping', picture, cover }
 end
 
 --- How closely to look, and at which part.
@@ -255,10 +269,22 @@ local function choose(context, photos, photo, folder)
     props.zoom, props.viewX, props.viewY = 0, 50, 50
     props.fit = 0       -- not known until the whole photo has been shown
     props.status = ''
+    props.tab = 'preview'
+
+    local size = photo:getRawMetadata('croppedDimensions')
+    local function grid(key, items, offered)
+        return StockGrid.new {
+            props = props, key = key, items = items, offered = offered, folder = folder,
+            width = PREVIEW_WIDTH, height = PREVIEW_HEIGHT, shape = size.width / size.height,
+            density = DENSITY, suffix = IMAGE_SUFFIX,
+        }
+    end
+    local films = grid('spk_film', Stocks.filmItems(), function() return true end)
+    local papers = grid('spk_paper', Stocks.paperItems(), Parameters.conditions.negative.test)
 
     local f = LrView.osFactory()
     local bind = LrView.bind
-    local grab, stopPreviewing = startPreviewing(photo, props, folder)
+    local grab, stopPreviewing = startPreviewing(photo, props, folder, { film = films, paper = papers })
     local answer = LrDialogs.presentModalDialog {
         title = 'Film Simulation - ' .. photo:getFormattedMetadata('fileName'),
         resizable = false,
@@ -268,8 +294,38 @@ local function choose(context, photos, photo, folder)
             spacing = f:dialog_spacing(),
             f:column {
                 spacing = f:control_spacing(),
-                draggablePicture(f, grab),
-                viewControls(f, props),
+                f:tab_view {
+                    value = bind 'tab',
+                    f:tab_view_item {
+                        title = 'Preview', identifier = 'preview',
+                        f:column {
+                            spacing = f:control_spacing(),
+                            Controls.clickablePicture(f, 'preview', PREVIEW_WIDTH, PREVIEW_HEIGHT,
+                                'Zoom in, then drag the photo to move around.', function()
+                                    grab()
+                                    return true
+                                end),
+                            viewControls(f, props),
+                        },
+                    },
+                    f:tab_view_item { title = 'Film stock', identifier = 'film', films.view(f) },
+                    f:tab_view_item {
+                        title = 'Paper stock', identifier = 'paper',
+                        f:column {
+                            spacing = f:control_spacing(),
+                            papers.view(f),
+                            f:static_text {
+                                title = 'Slide film is already a positive, so it is not printed: there is no paper to choose.',
+                                visible = bind {
+                                    key = 'spk_film',
+                                    transform = function(film)
+                                        return not Parameters.conditions.negative.test { spk_film = film }
+                                    end,
+                                },
+                            },
+                        },
+                    },
+                },
                 f:static_text {
                     title = bind 'status', width = PREVIEW_WIDTH, height_in_lines = 3, wrap = true,
                 },

@@ -79,7 +79,7 @@ function import(name) return assert(sdk[name], 'unexpected import ' .. name) end
 
 local Engine, Json, Numbers, Parameters = require 'Engine', require 'Json', require 'Numbers', require 'Parameters'
 local Render, Settings, Stocks = require 'Render', require 'Settings', require 'Stocks'
-local Controls = require 'Controls'
+local Controls, StockGrid = require 'Controls', require 'StockGrid'
 
 local passed, failed = 0, 0
 local function test(name, body)
@@ -147,7 +147,7 @@ if onlyControls then
     sdk.LrTasks.execute = function(command) commands[#commands + 1] = command; return 0 end
     local linear = temp .. '/linear.tif'
     Engine.linearize(lightroomTiff, linear)
-    local frame = { scale = 1, formatShare = 1, outputSpace = 'sRGB' }
+    local frame = { scale = 1, formatShare = 1, inputSpace = 'ProPhoto RGB', outputSpace = 'sRGB' }
     local count = 0
     local function render(settings)
         count = count + 1
@@ -291,7 +291,7 @@ end)
 test('developing times belong to their stock', function()
     same(#Stocks.developmentTimes('kodak_doublex'), 5)
     same(#Stocks.developmentTimes('kodak_portra_400'), 0)
-    local frame = { scale = 1, formatShare = 1, outputSpace = 'sRGB' }
+    local frame = { scale = 1, formatShare = 1, inputSpace = 'ProPhoto RGB', outputSpace = 'sRGB' }
     same(Settings.engineParams(with { spk_film = 'kodak_doublex', spk_filmTime = 6.5 }, frame).film_render.development_time, 6.5)
     same(Settings.engineParams(with { spk_film = 'kodak_trix', spk_filmTime = 6.5 }, frame).film_render.development_time, nil)
 end)
@@ -306,6 +306,19 @@ test('100% of a small picture shows all of it', function()
         Render.view(prepared, { zoom = 1, x = 0.5, y = 0.5 }, work, work .. '/d.jpg', 1360, 1200)
         same(property(work .. '/d.jpg', 'pixelWidth') .. 'x' .. property(work .. '/d.jpg', 'pixelHeight'), '600x400')
     end))
+end)
+
+test('tiles fill the space they have', function()
+    for _, shape in ipairs { 0.4, 2 / 3, 1, 1.5, 3 } do
+        for count = 1, 40 do
+            local columns, width, height = StockGrid.layout(count, 680, 600, shape)
+            local rows = math.ceil(count / columns)
+            assert(width >= 40 and height >= 25, count .. ' tiles are too small')
+            assert(columns * width + (columns - 1) * 8 <= 680 and rows * (height + 30) + (rows - 1) * 8 <= 600, count .. ' tiles do not fit')
+        end
+    end
+    same(StockGrid.layout(22, 680, 600, 1.5), 5)
+    assert(StockGrid.layout(22, 680, 600, 2 / 3) > 5, 'upright photos sit closer')
 end)
 
 test('the bundle is complete', function() same(Engine.problem(), nil) end)
@@ -419,7 +432,7 @@ test('failures say what went wrong, and leave nothing behind', function()
     local kept
     local ok, message = Render.withWorkFolder(function(work)
         kept = work
-        Engine.simulate(folder .. '/missing.tif', work .. '/out.tif', with(), { scale = 1, formatShare = 1, outputSpace = 'sRGB' })
+        Engine.simulate(folder .. '/missing.tif', work .. '/out.tif', with(), { scale = 1, formatShare = 1, inputSpace = 'ProPhoto RGB', outputSpace = 'sRGB' })
     end)
     same(ok, false)
     assert(message:find('The film simulation failed', 1, true) and message:find('missing.tif', 1, true), message)
@@ -549,6 +562,104 @@ test('the dialog: preview, change a setting, zoom, move, drag, zoom out, confirm
             settle(function() props.spk_exposure = 1 end)
             settle(function() props.zoom = 0 end)
             same(simulations, 5)
+
+            local function tiles(key)
+                local images = {}
+                for name, image in pairs(values) do
+                    local stock = name:match('^tile_' .. key .. '_(.*)')
+                    if stock then images[stock] = image end
+                end
+                return images
+            end
+            local function click(title)
+                local function search(view)
+                    if type(view) ~= 'table' then return nil end
+                    if rawget(view, 'tooltip') == 'Click to choose ' .. title .. '.' then return view end
+                    for _, child in ipairs(view) do
+                        local found = search(child)
+                        if found then return found end
+                    end
+                end
+                assert(search(dialog.contents), 'no tile for ' .. title).mouse_down()
+            end
+            local function wait() for _ = 1, 200 do step() end end
+            --- Every tile has its own picture, no larger than its place.
+            local function allDrawn(key, count)
+                local seen, different = {}, 0
+                for stock, image in pairs(tiles(key)) do
+                    count = count - 1
+                    assert(image:find('@2x.jpg', 1, true) and exists(image), stock .. ' has no picture')
+                    assert(tonumber(property(image, 'pixelWidth')) <= 450, 'low resolution')
+                    local bytes = readAll(image)
+                    if not seen[bytes] then seen[bytes], different = true, different + 1 end
+                end
+                same(count, 0, 'tiles missing')
+                return different
+            end
+
+            for _, image in pairs(tiles('spk_film')) do assert(image:find('blank.png', 1, true), 'drawn before it is looked at') end
+            props.tab = 'film'
+            step()
+            same(values.status, 'Developing the photo on every stock...')
+            wait()
+            same(allDrawn('spk_film', 22), 22, 'different pictures')
+            same(simulations, 27)
+            same(values.status, Stocks.describe('kodak_portra_400', 'auto'))
+
+            click 'Kodak Gold 200'
+            wait()
+            same(values.spk_film, 'kodak_gold_200')
+            same(values.status, Stocks.describe('kodak_gold_200', 'auto'))
+            same(simulations, 27, 'choosing a film changes no tile')
+
+            props.tab = 'paper'
+            wait()
+            same(allDrawn('spk_paper', 11), 10, 'the matched paper is there twice')
+            same(simulations, 38)
+            click 'Kodak Vision 2383'
+            same(values.spk_paper, 'kodak_2383')
+            wait()
+            same(simulations, 38)
+
+            -- Leaving halfway: the rest is drawn on coming back.
+            local before = tiles('spk_paper')
+            props.spk_exposure = 0.5
+            while simulations < 42 do step() end
+            settle(function() props.tab = 'preview' end)
+            local partly = simulations
+            assert(partly < 49, 'kept drawing tiles nobody sees')
+            props.tab = 'paper'
+            wait()
+            same(simulations, 50, 'one preview and each tile once')
+            for stock, image in pairs(before) do assert(not exists(image), stock .. ': old picture left over') end
+            allDrawn('spk_paper', 11)
+
+            click 'Fujifilm Velvia 100 (slide)'
+            click 'Kodak Vision Premier 2393'
+            wait()
+            same(values.spk_paper, 'kodak_2383', 'slides are not printed')
+            for _, image in pairs(tiles('spk_paper')) do assert(image:find('blank.png', 1, true)) end
+            same(simulations, 50)
+
+            -- A stock that fails says so, and the others are still drawn.
+            local working = Engine.simulate
+            Engine.simulate = function(input, output, settings, frame)
+                if settings.spk_film == 'kodak_ektar_100' then error('broken', 0) end
+                return working(input, output, settings, frame)
+            end
+            props.tab = 'film'
+            wait()
+            Engine.simulate = working
+            same(values.status, 'Kodak Ektar 100: broken')
+            same(simulations, 71)
+            for stock, image in pairs(tiles('spk_film')) do
+                same(image:find('blank.png', 1, true) ~= nil, stock == 'kodak_ektar_100', stock)
+            end
+
+            settle(function()
+                props.tab, props.spk_exposure = 'preview', 1
+                props.spk_film, props.spk_paper = 'kodak_portra_400', 'auto'
+            end)
             return 'ok'
         end,
     }
@@ -588,6 +699,26 @@ if rawFile then
             Render.forExport(raw, with(), work, lightroomTiff, out,
                 { format = 'jpeg', bits = 8, quality = 0.8, space = 'sRGB', resized = false })
             same(property(out, 'pixelWidth') .. 'x' .. property(out, 'pixelHeight'), exported)
+        end))
+    end)
+    test('raw: the small copy develops into the same picture as the raw file', function()
+        assert(Render.withWorkFolder(function(work)
+            local settings = with { spk_grain = false, spk_glare = false }
+            local pictures = {}
+            for i, longEdge in ipairs { false, 1360 } do
+                local own = work .. '/' .. i
+                os.execute('mkdir ' .. quote(own))
+                local input = Render.preparePreview(raw, settings, own, longEdge or nil)
+                same(input.path == folder .. '/shot.arw', not longEdge, 'the raw file itself')
+                Render.preview(input, settings, own, own .. '/p.jpg', 1360, 1200)
+                pictures[i] = readAll(own .. '/simulated.tif')
+            end
+            same(#pictures[1], #pictures[2])
+            -- 16-bit values, little-endian, after the file's 8-byte header.
+            for at = 9, 9 + 6 * 100000, 2 do
+                local a, b = pictures[1]:byte(at) + 256 * pictures[1]:byte(at + 1), pictures[2]:byte(at) + 256 * pictures[2]:byte(at + 1)
+                assert(math.abs(a - b) <= 4, 'differs at byte ' .. at .. ': ' .. a .. ' and ' .. b)
+            end
         end))
     end)
     test('raw: preview is upright and cropped', function()

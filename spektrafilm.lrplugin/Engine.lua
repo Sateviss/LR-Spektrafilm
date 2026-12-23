@@ -77,26 +77,32 @@ function Engine.problem()
     return nil
 end
 
-function Engine.simulate(input, output, settings, frame)
-    local binary = BINARIES[settings.spk_precision]
+--- Without a paper, the film itself is scanned.
+local function process(label, binary, input, output, film, paper, params, environment)
     local paramsPath = output .. '.json'
     local file = assert(io.open(paramsPath, 'wb'))
-    file:write(Json.encode(Settings.engineParams(settings, frame)))
+    file:write(Json.encode(params))
     file:close()
 
     local words = {
-        binary.path, 'process', input, '--output', output,
-        '--film', settings.spk_film, '--params', paramsPath, '--data-dir', DATA,
+        binary, 'process', input, '--output', output,
+        '--film', film, '--params', paramsPath, '--data-dir', DATA,
     }
-    local paper = Stocks.resolvePaper(settings.spk_film, settings.spk_paper)
     if paper then
         words[#words + 1] = '--paper'
         words[#words + 1] = paper
     else
         words[#words + 1] = '--scan-film'
     end
-    run('The film simulation', words,
-        { 'SPEKTRAFILM_BACKEND=' .. binary.backend, 'RUST_LOG=error' }, output .. '.log')
+    environment[#environment + 1] = 'RUST_LOG=error'
+    run(label, words, environment, output .. '.log')
+end
+
+function Engine.simulate(input, output, settings, frame)
+    local binary = BINARIES[settings.spk_precision]
+    process('The film simulation', binary.path, input, output,
+        settings.spk_film, Stocks.resolvePaper(settings.spk_film, settings.spk_paper),
+        Settings.engineParams(settings, frame), { 'SPEKTRAFILM_BACKEND=' .. binary.backend })
 end
 
 --- options: ordered list of { name, value } pairs.
@@ -112,6 +118,30 @@ end
 function Engine.linearize(input, output)
     helper('Preparing the photo', 'linearize',
         { { 'in', input }, { 'out', output } }, output .. '.log')
+end
+
+--- Save a raw file's picture, resized by `scale`, as linear light with sRGB primaries: the
+-- same pixels the engine would work on. It reads and resizes raw files but cannot save them.
+-- What it can save, for debugging and only on the CPU, is the exposure on film. By Mallett's
+-- method, and with nothing blurring it, that is a matrix times the picture, which the helper
+-- undoes.
+function Engine.shrinkRaw(input, output, scale)
+    local function expose(picture, name, size)
+        local result = { picture = output .. name .. '.tif', exposure = output .. name .. '.exposure' }
+        process('Reading the raw file', BINARIES.fast.path, picture, result.picture, Settings.defaults.spk_film, nil, {
+            camera = { auto_exposure = false },
+            film_render = { halation = { active = false } },
+            settings = { rgb_to_raw_method = 'mallett2019' },
+            io = { input_color_space = 'sRGB', upscale_factor = size },
+        }, { 'SPEKTRAFILM_BACKEND=cpu', 'SPEKTRAFILM_DUMP_FILM_LOG_RAW=' .. result.exposure })
+        return result
+    end
+    local primaries = output .. '.primaries.tif'
+    helper('Reading the raw file', 'primaries', { { 'out', primaries } }, output .. '.log')
+    local colours, photo = expose(primaries, '.colours', 1), expose(input, '.photo', scale)
+    helper('Reading the raw file', 'unexpose', {
+        { 'in', photo.exposure }, { 'like', photo.picture }, { 'primaries', colours.exposure }, { 'out', output },
+    }, output .. '.log')
 end
 
 local function withFiles(input, output, options)

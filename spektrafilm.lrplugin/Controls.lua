@@ -77,6 +77,16 @@ local function draw(f, control)
     })
 end
 
+--- The picture whose file is in the property `key`, which calls `action` when the mouse goes
+-- down on it. Lightroom reports that for text but not for pictures, so an empty text lies on top.
+function Controls.clickablePicture(f, key, width, height, tip, action)
+    local picture = f:picture { value = bind(key), width = width, height = height }
+    local cover = f:static_text { title = '', width = width, height = height, tooltip = tip, mouse_down = action }
+    -- The front view comes last on a Mac and first on Windows.
+    if WIN_ENV then return f:view { place = 'overlapping', cover, picture } end
+    return f:view { place = 'overlapping', picture, cover }
+end
+
 --- context: 'dialog' or 'export'
 function Controls.build(f, context)
     local tabs = {}

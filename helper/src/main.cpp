@@ -1,6 +1,8 @@
 // spektra-image: image plumbing between Lightroom and the spektrafilm engine.
 //
 //   linearize  Lightroom render -> 32-bit float linear ProPhoto TIFF (engine input)
+//   primaries  -> a tiny picture for the engine to expose, which `unexpose` needs
+//   unexpose   what film was exposed to -> the picture it was exposed with
 //   finish     engine output    -> cropped, oriented, resized, colour-managed file
 //                                  carrying the photo's metadata
 //   view       engine output    -> JPEG of any part of the picture at any zoom
@@ -92,6 +94,54 @@ static void linearize(const Options& options) {
         for (size_t i = begin * row; i < end * row; ++i) std::memcpy(&pixels[i * 4], &light[image.data[i]], 4);
     });
     writeTiff(required(options, "out"), image.width, image.height, 32, 3, std::move(pixels), {}, {});
+}
+
+/// Three pixels of linear light: pure red, green and blue.
+static void primaries(const Options& options) {
+    const float light[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    Bytes pixels(sizeof light);
+    std::memcpy(pixels.data(), light, sizeof light);
+    writeTiff(required(options, "out"), 3, 1, 32, 3, std::move(pixels), {}, {});
+}
+
+/// The engine can write out the logarithm of each pixel's exposure on film. Where that is a
+/// 3x3 matrix times the picture's linear light, this gets the light back: --in is the
+/// picture's exposure, --primaries that of the picture above, and --like a picture of the
+/// same size.
+static void unexpose(const Options& options) {
+    const MappedFile picture(required(options, "in")), colours(required(options, "primaries"));
+    const TiffReader like(required(options, "like"));
+    const int width = like.width(), height = like.height();
+    const size_t values = size_t(width) * height * 3;
+    if (picture.size() != values * 8 || colours.size() != 9 * 8) throw Failure("the exposures have the wrong size");
+    auto exposure = [](const MappedFile& file, size_t i) {
+        double logarithm;
+        std::memcpy(&logarithm, file.data() + i * 8, 8);
+        return std::pow(10, logarithm) - 1e-10;     // the engine adds this to avoid log(0)
+    };
+
+    double m[3][3], inverse[3][3];      // m[layer][primary]
+    for (int i = 0; i < 9; ++i) m[i % 3][i / 3] = exposure(colours, size_t(i));
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) {
+            const int a = (j + 1) % 3, b = (j + 2) % 3, c = (i + 1) % 3, d = (i + 2) % 3;
+            inverse[i][j] = m[a][c] * m[b][d] - m[a][d] * m[b][c];
+        }
+    const double determinant = m[0][0] * inverse[0][0] + m[0][1] * inverse[1][0] + m[0][2] * inverse[2][0];
+    if (!(std::abs(determinant) > 1e-12)) throw Failure("the exposure cannot be undone");
+
+    Bytes pixels(values * 4);
+    parallelFor(height, [&](int begin, int end) {
+        for (size_t i = size_t(begin) * width * 3; i < size_t(end) * width * 3; i += 3) {
+            const double layers[3] = {exposure(picture, i), exposure(picture, i + 1), exposure(picture, i + 2)};
+            for (int k = 0; k < 3; ++k) {
+                const double sum = inverse[k][0] * layers[0] + inverse[k][1] * layers[1] + inverse[k][2] * layers[2];
+                const float light = float(std::max(sum / determinant, 0.0));
+                std::memcpy(&pixels[(i + size_t(k)) * 4], &light, 4);
+            }
+        }
+    });
+    writeTiff(required(options, "out"), width, height, 32, 3, std::move(pixels), {}, {});
 }
 
 static void finish(const Options& options) {
@@ -242,10 +292,12 @@ int main(int argc, char** argv) {
         }
         const std::string command = args.size() > 1 ? args[1] : "";
         if (command == "linearize") linearize(options);
+        else if (command == "primaries") primaries(options);
+        else if (command == "unexpose") unexpose(options);
         else if (command == "finish") finish(options);
         else if (command == "view") view(options);
         else if (command == "drag") drag(options);
-        else throw Failure("usage: spektra-image linearize|finish|view|drag --option value ...");
+        else throw Failure("usage: spektra-image linearize|primaries|unexpose|finish|view|drag --option value ...");
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "spektra-image: %s\n", error.what());

@@ -109,6 +109,12 @@ def read_png(path):
     return width, height, bits, list(struct.unpack(f">{len(out) * 8 // bits}{'H' if bits == 16 else 'B'}", out))
 
 
+def write_exposure(path, matrix, light):
+    """What the engine dumps for pixels of linear light: log10(matrix * light), as doubles."""
+    layers = [math.log10(max(sum(m * v for m, v in zip(row, rgb)), 0) + 1e-10) for rgb in light for row in matrix]
+    Path(path).write_bytes(struct.pack(f"<{len(layers)}d", *layers))
+
+
 def run(command, **options):
     args = [str(HELPER), command]
     for key, value in options.items():
@@ -428,6 +434,28 @@ class HelperTest(unittest.TestCase):
             at = frame.index(b"\xff\xc0") + 5
             self.assertEqual(struct.unpack(">HH", frame[at:at + 4]), size)
             self.assertIn(struct.pack("<II", 144, coarseness), frame)       # dots per inch
+
+    def test_unexpose_recovers_the_light(self):
+        random.seed(7)
+        light = [[random.uniform(0, 3) for _ in range(3)] for _ in range(35)] + [[0, 0, 0]]
+        layers = [[0.5, 0.2, 0.01], [0.05, 0.4, 0.1], [0.01, 0.08, 0.6]]
+        run("primaries", out=self.dir / "primaries.tif")
+        colours = read_tiff(self.dir / "primaries.tif")[4][0]
+        write_exposure(self.dir / "colours", layers, colours)
+        write_exposure(self.dir / "photo", layers, light)
+        write_tiff(self.dir / "like.tif", 9, 4, [0] * 108)
+        files = {"in": self.dir / "photo", "like": self.dir / "like.tif", "out": self.dir / "out.tif"}
+        run("unexpose", **files, primaries=self.dir / "colours")
+        width, height, bits, _, rows = read_tiff(self.dir / "out.tif")
+        self.assertEqual((width, height, bits), (9, 4, 32))
+        for got, want in zip((pixel for row in rows for pixel in row), light):
+            for a, b in zip(got, want):
+                self.assertAlmostEqual(a, b, 5)
+        with self.assertRaisesRegex(RuntimeError, "wrong size"):
+            run("unexpose", **files, primaries=self.dir / "photo")
+        write_exposure(self.dir / "colours", [layers[0]] * 3, colours)
+        with self.assertRaisesRegex(RuntimeError, "cannot be undone"):
+            run("unexpose", **files, primaries=self.dir / "colours")
 
     def test_errors_are_reported(self):
         with self.assertRaisesRegex(RuntimeError, "cannot open"):

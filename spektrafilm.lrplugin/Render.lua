@@ -103,6 +103,7 @@ local function rawInput(photo)
     local develop = photo:getDevelopSettings()
     return {
         path = photo:getRawMetadata('path'),
+        space = 'sRGB',
         longSide = longSide(photo:getRawMetadata('dimensions')),
         share = 1,
         formatShare = 1,
@@ -120,6 +121,7 @@ local function editInput(photo, renderPath, folder, renderedLongSide)
     local rendered = math.min(renderedLongSide or croppedLongSide, croppedLongSide)
     return {
         path = linear,
+        space = 'ProPhoto RGB',
         longSide = rendered,
         share = rendered / croppedLongSide,     -- of the full-size picture's length
         formatShare = math.min(1, croppedLongSide / longSide(photo:getRawMetadata('dimensions'))),
@@ -128,9 +130,35 @@ local function editInput(photo, renderPath, folder, renderedLongSide)
     }
 end
 
+--- How much to resize a photo so that what its crop leaves is at least `size` pixels long.
+local function scaleTo(size, input)
+    local shown = 1
+    if input.crop then
+        shown = math.max(0.05, math.min(input.crop.right - input.crop.left, input.crop.bottom - input.crop.top))
+    end
+    return math.min(1, size / (input.longSide * shown))
+end
+
+--- A small copy of a raw file. Reading and resizing the file is most of the work of
+-- simulating it at a small size, so this pays off from the second time on.
+local function shrunk(input, folder, size)
+    local scale = scaleTo(size, input)
+    if scale == 1 then return input end
+    local small = LrPathUtils.child(folder, 'small.tif')
+    Engine.shrinkRaw(input.path, small, scale)
+    local copy = {}
+    for key, value in pairs(input) do copy[key] = value end
+    copy.path, copy.longSide = small, math.floor(input.longSide * scale + 0.5)
+    copy.share = copy.longSide / input.longSide
+    return copy
+end
+
 --- Prepare a photo for previews: at about longEdge pixels, or at full size without it.
 function Render.preparePreview(photo, settings, folder, longEdge)
-    if Render.usesRaw(photo, settings) then return rawInput(photo) end
+    if Render.usesRaw(photo, settings) then
+        local input = rawInput(photo)
+        return longEdge and shrunk(input, folder, longEdge) or input
+    end
     return editInput(photo, lightroomRender(photo, folder, longEdge), folder, longEdge)
 end
 
@@ -157,7 +185,7 @@ local function simulate(input, settings, spaceName, folder, scale)
     local output = LrPathUtils.child(folder, 'simulated.tif')
     local space = Engine.outputSpaces[spaceName]
     Engine.simulate(input.path, output, settings, {
-        scale = scale, formatShare = input.formatShare, outputSpace = space.engine,
+        scale = scale, formatShare = input.formatShare, inputSpace = input.space, outputSpace = space.engine,
     })
     return output, { { 'assign', space.helper } }
 end
@@ -174,11 +202,7 @@ end
 --- Render a JPEG of the whole picture, fitted to a width x height box. Returns its scale:
 -- 1 when a pixel of the box is a pixel of the full-size picture.
 function Render.preview(input, settings, folder, output, width, height)
-    local shown = 1
-    if input.crop then
-        shown = math.max(0.05, math.min(input.crop.right - input.crop.left, input.crop.bottom - input.crop.top))
-    end
-    local scale = math.min(1, math.max(width, height) / (input.longSide * shown))
+    local scale = scaleTo(math.max(width, height), input)
     local simulated, options = simulateForPreview(input, settings, folder, scale)
     if input.crop then options[#options + 1] = cropOption(input.crop) end
     options[#options + 1] = { 'orientation', input.orientation }
