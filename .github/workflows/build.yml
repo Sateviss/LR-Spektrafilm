@@ -60,4 +60,31 @@ jobs:
         with:
           path: spektrafilm-${{ matrix.system }}.zip
           archive: false
+          overwrite: true
+          if-no-files-found: error
+
+  # A run's page lists only what its latest attempt uploaded. Uploading both zips again here keeps them
+  # together when only one of the systems is run again.
+  packages:
+    needs: plugin
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: spektrafilm-*.zip
+          merge-multiple: true
+          skip-decompress: true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: spektrafilm-mac.zip
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: spektrafilm-win.zip
+          archive: false
+          overwrite: true
           if-no-files-found: error
