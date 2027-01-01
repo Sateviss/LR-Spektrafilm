@@ -56,8 +56,10 @@ jobs:
             7z a -bso0 spektrafilm-win.zip spektrafilm.lrplugin
           fi
 
+      # The upload is named after the file whatever `name` says, but `overwrite` deletes what `name` says.
       - uses: actions/upload-artifact@v7
         with:
+          name: spektrafilm-${{ matrix.system }}.zip
           path: spektrafilm-${{ matrix.system }}.zip
           archive: false
           overwrite: true
@@ -77,6 +79,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
+          name: spektrafilm-mac.zip
           path: spektrafilm-mac.zip
           archive: false
           overwrite: true
@@ -84,6 +87,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
+          name: spektrafilm-win.zip
           path: spektrafilm-win.zip
           archive: false
           overwrite: true
