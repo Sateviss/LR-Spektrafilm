@@ -321,6 +321,25 @@ test('tiles fill the space they have', function()
     assert(StockGrid.layout(22, 680, 600, 2 / 3) > 5, 'upright photos sit closer')
 end)
 
+test('a picture is covered by text on a Mac, and on its own on Windows', function()
+    local f = {}
+    for _, kind in ipairs { 'picture', 'static_text', 'view' } do
+        f[kind] = function(_, view) view.kind = kind; return view end
+    end
+    local function press() end
+    local function picture() return Controls.clickablePicture(f, 'preview', 30, 20, 'Tip', press) end
+    local stack = picture()
+    same(stack.place, 'overlapping')
+    same(stack[1].kind, 'picture')
+    same(stack[#stack].mouse_down, press, 'what the front view does')
+    MAC_ENV, WIN_ENV = false, true
+    local ok, alone = pcall(picture)
+    MAC_ENV, WIN_ENV = true, false
+    assert(ok, alone)
+    same(alone.kind, 'picture')
+    same(alone.width .. 'x' .. alone.height, '30x20')
+end)
+
 test('the bundle is complete', function() same(Engine.problem(), nil) end)
 
 test('JSON', function()

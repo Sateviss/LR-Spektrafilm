@@ -47,13 +47,13 @@ module. Choose a film and paper, adjust with the live preview, and press Render.
 saved beside the original and stacked on it. Number fields take a decimal point or comma. *Repeat Last Film
 Simulation* does the same without the dialog.
 
-**To look closer**, use the *Zoom* slider or the *100%* button, then drag the photo with the mouse. It is drawn
-coarsely while it moves and sharply when you let go. The two sliders beside the zoom move it too. Zooming in first
-develops the photo at full size, which takes a few seconds; *Fit* goes back to the quick preview.
+**To look closer**, use the *Zoom* slider or the *100%* button, then move the photo with the two sliders beside the
+zoom. On a Mac you can also drag it with the mouse: it is drawn coarsely while it moves and sharply when you let go.
+Zooming in first develops the photo at full size, which takes a few seconds; *Fit* goes back to the quick preview.
 
 **To compare stocks**, open the *Film stock* or *Paper stock* tab above the preview. Each shows the photo, small, on
-every film or paper with your current settings, and clicking one chooses it. Slide film is not printed, so it has no
-papers to compare.
+every film or paper with your current settings. Click the name below a picture to choose it, or on a Mac the picture
+itself. Slide film is not printed, so it has no papers to compare.
 
 **When exporting**, add *Film Simulation (spektrafilm)* under **Post-Process Actions** in the Export dialog. It is
 saved with export presets and writes JPEG, TIFF or PNG.
@@ -122,8 +122,8 @@ EXIF *User Comment*, unless the photo already has one. The complete settings are
 | `tests/` | Tests |
 
 The helper covers what the engine leaves out: it turns Lightroom's gamma-encoded renders into linear light, applies
-crop, rotation and size, and adds the colour profile and metadata. It also draws the zoomed preview, and follows the
-mouse while the photo is dragged, because Lightroom only tells a plug-in that the mouse went down.
+crop, rotation and size, and adds the colour profile and metadata. It also draws the zoomed preview, and on a Mac
+follows the mouse while the photo is dragged, because Lightroom only tells a plug-in that the mouse went down.
 
 Previews of a raw file start from a small copy of it, made once each time the dialog opens. The engine cannot save
 one, but it can write out the exposure on film (`SPEKTRAFILM_DUMP_FILM_LOG_RAW`), which the helper turns back into the

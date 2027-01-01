@@ -77,13 +77,14 @@ local function draw(f, control)
     })
 end
 
---- The picture whose file is in the property `key`, which calls `action` when the mouse goes
--- down on it. Lightroom reports that for text but not for pictures, so an empty text shares its place.
+--- The picture whose file is in the property `key`, which on a Mac calls `action` when the mouse
+-- goes down on it. Lightroom reports that for text but not for pictures, so an empty text lies on top.
+-- Windows fills empty text with the colour of the dialog, which would hide the picture, so there the
+-- picture is on its own: whatever `action` does needs another control too.
 function Controls.clickablePicture(f, key, width, height, tip, action)
     local picture = f:picture { value = bind(key), width = width, height = height }
+    if WIN_ENV then return picture end
     local cover = f:static_text { title = '', width = width, height = height, tooltip = tip, mouse_down = action }
-    -- A Mac draws the last view in front, where the text catches the mouse. Windows draws the first in
-    -- front, and fills empty text with the colour of the dialog, so there the picture has to be in front.
     return f:view { place = 'overlapping', picture, cover }
 end
 

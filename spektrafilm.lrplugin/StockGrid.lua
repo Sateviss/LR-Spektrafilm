@@ -110,6 +110,7 @@ function StockGrid.new(options)
     function grid.view(f)
         local rows = { spacing = GAP, width = options.width, height = options.height }
         for i, tile in ipairs(tiles) do
+            local tip = 'Click to choose ' .. tile.title .. '.'
             local function choose()
                 if options.offered(props) then props[key] = tile.value end
                 return true
@@ -118,14 +119,14 @@ function StockGrid.new(options)
             rows[row] = rows[row] or { spacing = GAP }
             table.insert(rows[row], f:column {
                 spacing = 0,
-                Controls.clickablePicture(f, tile.image, width, height, 'Click to choose ' .. tile.title .. '.', choose),
+                Controls.clickablePicture(f, tile.image, width, height, tip, choose),
                 f:static_text {
                     title = LrView.bind {
                         key = key,
                         transform = function(chosen) return (chosen == tile.value and '✓ ' or '') .. tile.title end,
                     },
                     font = '<system/small>', alignment = 'center', wrap = true,
-                    width = width, height = NAME_HEIGHT, mouse_down = choose,
+                    width = width, height = NAME_HEIGHT, tooltip = tip, mouse_down = choose,
                 },
             })
         end

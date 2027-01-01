@@ -26,8 +26,8 @@ local IMAGE_SUFFIX = MAC_ENV and '@2x.jpg' or '.jpg'
 local SETTLE = 0.35         -- seconds without a change before a preview starts
 local IDLE = 0.03           -- seconds between looks for something to do
 -- Pixels of the preview per pixel, each way, while dragging: fewer to load is much smoother.
--- macOS enlarges such frames to size; Windows is not known to, so it gets all of them.
-local COARSENESS = MAC_ENV and 3 or 1
+-- macOS enlarges such frames to size. The photo cannot be dragged on Windows.
+local COARSENESS = 3
 local CLOSEST = 4           -- the zoom slider's far end, in screen pixels per photo pixel
 
 local WIDTH, HEIGHT = PREVIEW_WIDTH * DENSITY, PREVIEW_HEIGHT * DENSITY       -- in pixels
